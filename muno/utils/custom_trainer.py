@@ -330,6 +330,14 @@ class Trainer(object):
 
         self.onEpochStart(epoch)
 
+        batch_sampler = getattr(
+            train_loader,
+            "batch_sampler",
+            None,
+        )
+        if hasattr(batch_sampler, "set_epoch"):
+            batch_sampler.set_epoch(epoch)
+
         self.model.train()
 
         if data_processor is not None:

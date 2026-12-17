@@ -1,7 +1,10 @@
-from typing import List, Dict
 import random
 import torch
+import torch.nn.functional as F
+
+from typing import List, Dict
 from torch.utils.data import Dataset
+from muno.data.benchmarks.sampler import MultiPhysicsRequest
 
 
 def resolve_oversampled_index(item, dataset_length, random_generator):
@@ -156,5 +159,200 @@ class MultiPhysicsDataset(Dataset):
         sample = dict()
         for ds_idx, ds in enumerate(self._datasets):
             sample[ds_idx] = ds[index]  # self._datasets[ds_idx][elem]
+
+        return sample
+
+
+class MultiResolutionMultiPhysicsDataset(MultiPhysicsDataset):
+    """
+    Multi-resolution extension of MultiPhysicsDataset.
+
+    Each task can have an independent:
+        - sample index
+        - target spatial resolution
+        - downsampling strategy
+
+    The base MultiPhysicsDataset is not modified.
+    """
+
+    def __init__(
+        self,
+        subdatasets: List[Dataset],
+        task_strategies: Dict[int, str] = None,
+    ):
+        super().__init__(subdatasets)
+
+        self.task_strategies = (
+            {} if task_strategies is None
+            else dict(task_strategies)
+        )
+
+    @staticmethod
+    def _downsample_tensor(
+        tensor: torch.Tensor,
+        resolution: int,
+        strategy: str,
+    ) -> torch.Tensor:
+        """
+        Downsample the last two dimensions.
+
+        Supports:
+            [C, H, W]
+            [C, T, H, W]
+            [..., H, W]
+
+        All leading dimensions are preserved.
+        """
+
+        if not isinstance(tensor, torch.Tensor):
+            raise TypeError(
+                f"Expected Tensor, got {type(tensor)}"
+            )
+
+        if tensor.ndim < 3:
+            raise ValueError(
+                f"Expected spatial tensor with at least "
+                f"3 dimensions, got {tensor.shape}"
+            )
+
+        resolution = int(resolution)
+
+        h, w = tensor.shape[-2:]
+
+        target_h = target_w = resolution
+
+        if target_h > h or target_w > w:
+            raise ValueError(
+                f"Cannot downsample {h}x{w} "
+                f"to {target_h}x{target_w}"
+            )
+
+        if (h, w) == (target_h, target_w):
+            return tensor
+
+        if strategy == "strided_downsampling":
+
+            if h % target_h != 0 or w % target_w != 0:
+                raise ValueError(
+                    f"Strided downsampling requires divisible "
+                    f"dimensions: {h}x{w} -> "
+                    f"{target_h}x{target_w}"
+                )
+
+            stride_h = h // target_h
+            stride_w = w // target_w
+
+            result = tensor[..., ::stride_h, ::stride_w]
+
+            if result.shape[-2:] != (target_h, target_w):
+                raise RuntimeError(
+                    f"Unexpected result shape: {result.shape}"
+                )
+
+            return result.contiguous()
+
+        # Flatten leading dimensions into independent channels.
+        leading_shape = tensor.shape[:-2]
+        original_dtype = tensor.dtype
+
+        flat = tensor.reshape(-1, 1, h, w).float()
+
+        if strategy == "area":
+
+            flat = F.interpolate(
+                flat,
+                size=(target_h, target_w),
+                mode="area",
+            )
+
+        elif strategy == "bilinear":
+
+            flat = F.interpolate(
+                flat,
+                size=(target_h, target_w),
+                mode="bilinear",
+                align_corners=False,
+                antialias=True,
+            )
+
+        else:
+            raise ValueError(
+                f"Unknown downsampling strategy: {strategy}"
+            )
+
+        result = flat.reshape(
+            *leading_shape,
+            target_h,
+            target_w,
+        )
+
+        return result.to(original_dtype)
+
+    def _resample_sample(
+        self,
+        sample: Dict,
+        task_idx: int,
+        resolution: int,
+    ) -> Dict:
+        """
+        Resample one already-canonicalized physics sample.
+        """
+
+        sample = dict(sample)
+
+        strategy = self.task_strategies.get(
+            task_idx,
+            "strided_downsampling",
+        )
+
+        # Only spatial input and target tensors are transformed.
+        for key in ("x", "y"):
+
+            if key not in sample:
+                continue
+
+            sample[key] = self._downsample_tensor(
+                sample[key],
+                resolution,
+                strategy,
+            )
+
+        return sample
+
+    def __getitem__(self, request):
+
+        # Preserve original MultiPhysicsDataset behavior
+        # for ordinary integer indexing.
+        if not isinstance(request, MultiPhysicsRequest):
+            return super().__getitem__(request)
+
+        sample = {}
+
+        expected_tasks = set(range(len(self._datasets)))
+
+        if set(request.indices) != expected_tasks:
+            raise ValueError(
+                f"Expected indices for tasks {expected_tasks}, "
+                f"received {set(request.indices)}"
+            )
+
+        # Dispatch independently to each physics dataset.
+        for task_idx, ds in enumerate(self._datasets):
+
+            sample_idx = request.indices[task_idx]
+
+            task_sample = dict(ds[sample_idx])
+
+            resolution = request.resolutions.get(task_idx)
+
+            # Apply task-specific resampling
+            if resolution is not None:
+                task_sample = self._resample_sample(
+                    task_sample,
+                    task_idx,
+                    resolution,
+                )
+
+            sample[task_idx] = task_sample
 
         return sample

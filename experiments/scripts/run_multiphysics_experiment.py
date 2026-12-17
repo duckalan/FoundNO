@@ -33,7 +33,11 @@ from muno.data.benchmarks.multiphysics_loaders import (
     build_multitask_datasets
 )
 
-from muno.data.benchmarks.datasets import MultiPhysicsDataset
+from muno.data.benchmarks.datasets import (
+    MultiPhysicsDataset,
+    MultiResolutionMultiPhysicsDataset,
+)
+from muno.data.benchmarks.sampler import MultiPhysicsMultiResolutionBatchSampler
 from muno.data.benchmarks.normalization import build_data_processors
 from muno.data.benchmarks.inspections import inspect_tasks
 from muno.utils.custom_trainer import Trainer
@@ -198,13 +202,68 @@ def main():
         )
 
     train_set, val_set, test_set, metadata = loadData(task_configs)
-    train_set = MultiPhysicsDataset(train_set)
+
+    # Collect independent task policies
+    task_resolution_proportions = {}
+    task_strategies = {}
+    task_ids = []
+
+    for eq_idx, task_config in enumerate(task_configs):
+        task_ids.append(
+            task_config.get("name", f"task_{eq_idx}")
+        )
+        mr = task_config.get(
+            "multi_resolution_training",
+            {}
+        )
+
+        if mr.get("enabled", False):
+            task_resolution_proportions[eq_idx] = {
+                int(res): float(prob)
+                for res, prob in mr[
+                    "resolution_proportions"
+                ].items()
+            }
+            task_strategies[eq_idx] = mr.get(
+                "strategy",
+                "strided_downsampling",
+            )
+        # Task will not be resampled
+        else:
+            task_resolution_proportions[eq_idx] = None
+
+    train_set = MultiResolutionMultiPhysicsDataset(
+        subdatasets=train_set,
+        task_strategies=task_strategies,
+    )
+
+    train_cfg = task_configs[0]["loaders"]["train"]
+    train_batch_size = int(train_cfg["batch_size"])
+
+    train_batch_sampler = MultiPhysicsMultiResolutionBatchSampler(
+        dataset_lengths=train_set._data_lens,
+        task_resolution_proportions=task_resolution_proportions,
+        batch_size=train_batch_size,
+        seed=seed if seed is not None else 0,
+        task_ids=task_ids,
+        sampling="without_replacement",
+        drop_last=train_cfg.get("drop_last", True),
+    )
+
+    train_loader = DataLoader(
+        dataset=train_set,
+        batch_sampler=train_batch_sampler,
+        num_workers=train_cfg.get("num_workers", 0),
+        pin_memory=train_cfg.get("pin_memory", False),
+    )
+
+    # train_set = MultiPhysicsDataset(train_set)
     val_set   = MultiPhysicsDataset(val_set)
     test_set  = MultiPhysicsDataset(test_set)
 
-    train_loader = DataLoader(dataset = train_set, shuffle = False)
-    val_loader   = DataLoader(dataset = val_set,   shuffle = False)
-    test_loader  = DataLoader(dataset = test_set,  shuffle = False)    
+    # train_loader = DataLoader(dataset = train_set, batch_size=32, shuffle = False)
+    val_loader   = DataLoader(dataset = val_set,  shuffle = False)
+    test_loader  = DataLoader(dataset = test_set, shuffle = False)    
 
     loader_channels = getLoadersChannels(train_loader)
     print("loader_channels:", loader_channels)

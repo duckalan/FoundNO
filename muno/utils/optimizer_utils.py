@@ -20,7 +20,8 @@ def set_scheduler(args: dict, optimizer : torch.optim.Optimizer):
     """ set the lr scheduler """
     if args['scheduler'] == 'reducelr':
         scheduler = lr_scheduler.ReduceLROnPlateau(optimizer, 'min', patience=args['patience'], 
-                                                   verbose=True, min_lr=args['min_lr'], factor=args['factor'])
+                                                   #verbose=True, removed since PyTorch 2.4
+                                                   min_lr=args['min_lr'], factor=args['factor'])
     elif args['scheduler'] == 'cosine':
         scheduler = lr_scheduler.CosineAnnealingLR(optimizer, T_max=args['max_cosine_lr_epochs'], eta_min=0)#  args['max_cosine_lr_epochs'])
     else:
