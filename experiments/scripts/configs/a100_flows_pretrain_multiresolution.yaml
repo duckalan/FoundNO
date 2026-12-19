@@ -1,0 +1,550 @@
+output:
+  root: /workspace/runs
+
+seed:
+  value: 42
+  deterministic: false
+
+inspections:
+  enabled: true
+
+tasks:
+  - name: pdebench_2d_cfd
+    source:
+      location: url
+      format: hdf5
+      sample_dim: 0
+      variables:
+        density: density
+        pressure: pressure
+        Vx: Vx
+        Vy: Vy
+      url: https://darus.uni-stuttgart.de/api/access/datafile/164687
+      path: /workspace/data/PDEBench_data/2D_CFD/2D_CFD_Rand_M0.1_Eta0.01_Zeta0.01_periodic_128_Train.hdf5
+
+    multi_resolution_training:
+      enabled: true
+      strategy: strided_downsampling
+      resolution_proportions:
+        16: 0.7
+        32: 0.1
+        64: 0.1
+        128: 0.1
+
+    adapter:
+      type: temporal
+      variable_names: [density, pressure, Vx, Vy]
+      data_order: TXY
+      temporal_mode: initial_to_trajectory
+      input_time_index: 0
+      output_time_indices: all
+      flatten_time_to_channels: false
+      benchmark_name: PDEBench
+      physics_name: 2d_cfd
+
+      extra_channels:
+        - name: grid_txy_custom
+          type: coordinates
+          source: custom
+          axes: [ t, x, y ]
+          normalize: false
+          target: x
+          ranges:
+            t: [ 0., 1. ]
+            x: [ 0., 1. ]
+            y: [ 0., 1. ]
+    trajectory_selection:
+      count: 10000
+      strategy: random
+      seed: 42
+    split:
+      type: ratios
+      train: 0.8
+      val: 0.1
+      test: 0.1
+    loaders:
+      train:
+        batch_size: 4
+        num_workers: 0
+        pin_memory: false
+        shuffle: true
+        drop_last: false
+      val:
+        batch_size: 1
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+      test:
+        batch_size: 1
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+      
+
+  - name: poseidon_ce
+    source:
+      location: huggingface
+      format: concat_netcdf
+      variable_name: data
+      sample_dim: sample
+      token_env: HF_TOKEN
+      files:
+        - repo_id: camlab-ethz/CE-RP
+          cache_dir: /workspace/data/Poseidon_data/CE-RP/hf_cache
+          filename: data_0.nc
+        - repo_id: camlab-ethz/CE-RP
+          cache_dir: /workspace/data/Poseidon_data/CE-RP/hf_cache
+          filename: data_1.nc
+        - repo_id: camlab-ethz/CE-KH
+          cache_dir: /workspace/data/Poseidon_data/CE-KH/hf_cache
+          filename: data_0.nc
+        - repo_id: camlab-ethz/CE-KH
+          cache_dir: /workspace/data/Poseidon_data/CE-KH/hf_cache
+          filename: data_1.nc
+        - repo_id: camlab-ethz/CE-CRP
+          cache_dir: /workspace/data/Poseidon_data/CE-CRP/hf_cache
+          filename: data_0.nc
+        - repo_id: camlab-ethz/CE-CRP
+          cache_dir: /workspace/data/Poseidon_data/CE-CRP/hf_cache
+          filename: data_1.nc
+        - repo_id: camlab-ethz/CE-Gauss
+          cache_dir: /workspace/data/Poseidon_data/CE-Gauss/hf_cache
+          filename: data_0.nc
+        - repo_id: camlab-ethz/CE-Gauss
+          cache_dir: /workspace/data/Poseidon_data/CE-Gauss/hf_cache
+          filename: data_1.nc
+
+    multi_resolution_training:
+      enabled: true
+      strategy: strided_downsampling
+      resolution_proportions:
+        16: 0.7
+        32: 0.1
+        64: 0.1
+        128: 0.1
+
+    adapter:
+      type: temporal
+      variable_name: null
+      data_order: TCHW
+      temporal_mode: initial_to_trajectory
+      input_time_index: 0
+      output_time_indices: all
+      flatten_time_to_channels: false
+      benchmark_name: Poseidon
+      physics_name: ce
+      input_channel_indices: [0, 1, 2, 3, 4]
+      output_channel_indices: [0, 1, 2, 3, 4]
+
+      extra_channels:
+        - name: grid_txy_custom
+          type: coordinates
+          source: custom
+          axes: [ t, x, y ]
+          normalize: false
+          target: x
+          ranges:
+            t: [ 0., 1. ]
+            x: [ 0., 1. ]
+            y: [ 0., 1. ]
+
+    trajectory_selection:
+      count: 10000
+      strategy: random
+      seed: 42
+    split:
+      type: ratios
+      train: 0.8
+      val: 0.1
+      test: 0.1
+    loaders:
+      train:
+        batch_size: 4
+        num_workers: 0
+        pin_memory: false
+        shuffle: true
+        drop_last: false
+      val:
+        batch_size: 1
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+      test:
+        batch_size: 1
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+
+  - name: poseidon_ns
+    source:
+      location: huggingface
+      format: concat_netcdf
+      variable_name: velocity
+      sample_dim: sample
+      token_env: HF_TOKEN
+      files:
+        - repo_id: camlab-ethz/NS-Sines
+          cache_dir: /workspace/data/Poseidon_data/NS-Sines/hf_cache
+          filename: velocity_0.nc
+        - repo_id: camlab-ethz/NS-Sines
+          cache_dir: /workspace/data/Poseidon_data/NS-Sines/hf_cache
+          filename: velocity_1.nc
+        - repo_id: camlab-ethz/NS-Gauss
+          cache_dir: /workspace/data/Poseidon_data/NS-Gauss/hf_cache
+          filename: velocity_0.nc
+        - repo_id: camlab-ethz/NS-Gauss
+          cache_dir: /workspace/data/Poseidon_data/NS-Gauss/hf_cache
+          filename: velocity_1.nc
+    
+    multi_resolution_training:
+      enabled: true
+      strategy: strided_downsampling
+      resolution_proportions:
+        16: 0.7
+        32: 0.1
+        64: 0.1
+        128: 0.1
+    
+    adapter:
+      type: temporal
+      variable_name: null
+      data_order: TCHW
+      temporal_mode: initial_to_trajectory
+      input_time_index: 0
+      output_time_indices: all
+      flatten_time_to_channels: false
+      benchmark_name: Poseidon
+      physics_name: ns
+      input_channel_indices: [0, 1, 2]
+      output_channel_indices: [0, 1, 2]
+
+      extra_channels:
+        - name: grid_txy_custom
+          type: coordinates
+          source: custom
+          axes: [ t, x, y ]
+          normalize: false
+          target: x
+          ranges:
+            t: [ 0., 1. ]
+            x: [ 0., 1. ]
+            y: [ 0., 1. ]
+
+    trajectory_selection:
+      count: 10000
+      strategy: random
+      seed: 42
+
+    split:
+      type: ratios
+      train: 0.8
+      val: 0.1
+      test: 0.1
+    loaders:
+      train:
+        batch_size: 4
+        num_workers: 0
+        pin_memory: false
+        shuffle: true
+        drop_last: false
+      val:
+        batch_size: 1
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+      test:
+        batch_size: 1
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+
+  - name: pdebench_2d_reacdiff
+    source:
+      location: url
+      format: hdf5_grouped
+      variable_path: data
+      url: https://darus.uni-stuttgart.de/api/access/datafile/133017
+      path: /workspace/data/PDEBench_data/2D_ReacDiff/2D_diff-react_NA_NA.h5
+      axis_selection:
+        0:
+          linspace: [0, 30, 1]
+
+    multi_resolution_training:
+      enabled: true
+      strategy: strided_downsampling
+      resolution_proportions:
+        16: 0.7
+        32: 0.1
+        64: 0.1
+        128: 0.1
+
+    adapter:
+      type: temporal
+      variable_name: null
+      data_order: TXYC
+      temporal_mode: initial_to_trajectory
+      input_time_index: 0
+      output_time_indices: all
+      flatten_time_to_channels: false
+      benchmark_name: PDEBench
+      physics_name: 2d_reacdiff
+      extra_channels:
+        - name: grid_txy_custom
+          type: coordinates
+          source: custom
+          axes: [ t, x, y ]
+          normalize: false
+          target: x
+          ranges:
+            t: [ 0., 1. ]
+            x: [ 0., 1. ]
+            y: [ 0., 1. ]
+
+    trajectory_selection:
+      count: 1000
+      strategy: random
+      seed: 42          
+    split:
+      type: ratios
+      train: 0.7
+      val: 0.1
+      test: 0.2
+    loaders:
+      train:
+        batch_size: 16
+        num_workers: 0
+        pin_memory: false
+        shuffle: true
+        drop_last: true
+      val:
+        batch_size: 32
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+      test:
+        batch_size: 32
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+
+  - name: pdebench_swe
+    source:
+      location: url
+      format: hdf5_grouped
+      variable_path: data
+      url: https://darus.uni-stuttgart.de/api/access/datafile/133021
+      path: /workspace/data/PDEBench_data/SWE/2D_rdb_NA_NA.h5
+      axis_selection:
+        0:
+          linspace: [0, 30, 1]
+
+    multi_resolution_training:
+      enabled: true
+      strategy: strided_downsampling
+      resolution_proportions:
+        16: 0.7
+        32: 0.1
+        64: 0.1
+        128: 0.1
+
+    adapter:
+      type: temporal
+      variable_name: null
+      data_order: TXYC
+      temporal_mode: initial_to_trajectory
+      input_time_index: 0
+      output_time_indices: all
+      flatten_time_to_channels: false
+      benchmark_name: PDEBench
+      physics_name: swe
+      extra_channels:
+        - name: grid_txy_custom
+          type: coordinates
+          source: custom
+          axes: [ t, x, y ]
+          normalize: false
+          target: x
+          ranges:
+            t: [ 0., 1. ]
+            x: [ -2.5, 2.5 ]
+            y: [ -2.5, 2.5 ]
+
+    trajectory_selection:
+      count: 1000
+      strategy: random
+      seed: 42
+    split:
+      type: ratios
+      train: 0.7
+      val: 0.1
+      test: 0.2
+    loaders:
+      train:
+        batch_size: 16
+        num_workers: 0
+        pin_memory: false
+        shuffle: true
+        drop_last: true
+      val:
+        batch_size: 32
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+      test:
+        batch_size: 32
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+
+  # should be 256x256?
+  - name: groundwater_2d
+    source:
+      location: local
+      format: hdf5
+      sample_dim: 0
+      path: /workspace/data/gpn_data/groundwater.h5
+      variables:
+        pressure: pressure
+        source: source
+      # axis_selection:
+      #   0:
+      #     slice: [0, 256, 2]
+      #   1:
+      #     slice: [0, 256, 2]
+
+    multi_resolution_training:
+      enabled: true
+      strategy: strided_downsampling
+      resolution_proportions:
+        32: 0.7
+        64: 0.1
+        128: 0.1
+        256: 0.1
+
+    adapter:
+      type: temporal
+      variable_names: [pressure]
+      data_order: XYT                    # <-- pressure is [X, Y, T] per sample
+      temporal_mode: initial_to_trajectory
+      input_time_index: 0
+      output_time_indices: all
+      flatten_time_to_channels: false
+      benchmark_name: Groundwater
+      physics_name: groundwater_2d
+
+      static_inputs:
+        - variable_name: source
+          data_order: XY                 # source per sample is [X, Y]
+          target: x                      # see "channel-count caveat" below
+
+      extra_channels:
+        - name: grid_txy_custom
+          type: coordinates
+          source: custom
+          axes: [t, x, y]
+          normalize: false
+          target: x
+          ranges:
+            t: [1501714.28571429, 31536000.0]
+            x: [0., 8000.]
+            y: [0., 8000.]
+
+    trajectory_selection:
+      count: 3000 # 10000 ?
+      strategy: random
+      seed: 42
+
+    split:
+      type: ratios
+      train: 0.8
+      val: 0.1
+      test: 0.1
+    loaders:
+      train:
+        batch_size: 4
+        num_workers: 0
+        pin_memory: false
+        shuffle: true
+        drop_last: false
+      val:
+        batch_size: 4
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+      test:
+        batch_size: 4
+        num_workers: 0
+        pin_memory: false
+        shuffle: false
+        drop_last: false
+
+normalization:
+  enabled: true
+  normalize_x: true
+  normalize_y: true
+  device: cuda
+  max_fit_batches: 40
+
+model:
+  type: adapted_cfno # _no_mamba
+  n_dim: 3
+  hidden_channels: 90
+  lifting_layers: 2
+  projection_layers: 2
+  n_modes:
+    t: 12
+    x: 16
+  cno_levels: 4
+  cno_blocks: 4
+
+training:
+  epochs: 10
+  device: cuda
+  train_main_fno: true
+  gradient_accumulation_steps: 1
+  optimizer:
+    optimizer: adamw
+    lr: 0.0001
+    weight_decay: 1.0e-05
+  scheduler:
+    scheduler: reducelr
+    patience: 5
+    factor: 0.5
+    min_lr: 1.0e-06
+
+evaluation:
+  after_training: true
+
+metrics:
+  names:
+    - mse
+    - mae
+    - rmse
+    - nrmse
+    - vrmse
+    - relative_l2
+    - balanced_relative_l2
+    - nmae_range
+    - r2_score
+    - mean_linf_error
+    - max_linf_error
+  physical:
+    - name: spectral_mse
+      tasks: all
+    - name: spectral_nrmse
+      tasks: all
+    - name: band_spectral_mse_2d
+      tasks: all
+    - name: band_spectral_nrmse_2d
+      tasks: all

@@ -238,12 +238,14 @@ def main():
     )
 
     train_cfg = task_configs[0]["loaders"]["train"]
-    train_batch_size = int(train_cfg["batch_size"])
+    TRAINER_BATCH_SIZE = 1
+    VAL_BATCH_SIZE = 1
+    TEST_BATCH_SIZE = 1
 
     train_batch_sampler = MultiPhysicsMultiResolutionBatchSampler(
         dataset_lengths=train_set._data_lens,
         task_resolution_proportions=task_resolution_proportions,
-        batch_size=train_batch_size,
+        batch_size=TRAINER_BATCH_SIZE,
         seed=seed if seed is not None else 0,
         task_ids=task_ids,
         sampling="without_replacement",
@@ -257,13 +259,11 @@ def main():
         pin_memory=train_cfg.get("pin_memory", False),
     )
 
-    # train_set = MultiPhysicsDataset(train_set)
     val_set   = MultiPhysicsDataset(val_set)
     test_set  = MultiPhysicsDataset(test_set)
 
-    # train_loader = DataLoader(dataset = train_set, batch_size=32, shuffle = False)
-    val_loader   = DataLoader(dataset = val_set,  shuffle = False)
-    test_loader  = DataLoader(dataset = test_set, shuffle = False)    
+    val_loader   = DataLoader(dataset = val_set, batch_size=VAL_BATCH_SIZE,  shuffle = False)
+    test_loader  = DataLoader(dataset = test_set, batch_size=TEST_BATCH_SIZE, shuffle = False)    
 
     loader_channels = getLoadersChannels(train_loader)
     print("loader_channels:", loader_channels)
